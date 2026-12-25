@@ -52,4 +52,6 @@ Drawing 5,000 shapes on screen at once takes about 6 ms a frame on my laptop (95
 
 Sketch data: Quick, Draw! by Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Pen strokes: [perfect-freehand](https://github.com/steveruizok/perfect-freehand). Built with help from Claude Code.
 
+Made by [Abdullah Ghaffar](https://abdullahghaffar.vercel.app). [How I made it](https://abdullahghaffar.vercel.app/plumb)
+
 MIT licence.
