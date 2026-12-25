@@ -12,8 +12,11 @@ const open = async (path, options = {}, ready = '.tools') => {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|WebSocket/.test(m.text()) && errors.push(m.text()));
+  const failed = [];
+  page.on('requestfailed', (r) => failed.push(`${r.url()} ${r.failure()?.errorText}`));
+  page.on('response', (r) => { if (r.status() >= 400 || (r.url().endsWith('.js') && !/javascript/.test(r.headers()['content-type'] ?? ''))) failed.push(`${r.url()} ${r.status()} ${r.headers()['content-type']}`); });
   await page.goto(base + path);
-  await page.waitForSelector(ready);
+  await page.waitForSelector(ready).catch(async (e) => { console.log(`${path} did not open.`, errors, failed, (await page.content()).slice(0, 1500)); throw e; });
   return { page, context };
 };
 const step = async (name, run) => {
