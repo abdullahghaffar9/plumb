@@ -173,7 +173,7 @@ function Link({ status }: { status: Connection['status'] }) {
   if (status === 'online') return null;
   const text = {
     connecting: 'Opening the board',
-    offline: 'You are offline. Keep drawing: your changes will be added when you are back.',
+    offline: 'Not connected. Keep drawing: your changes will be added when the board reconnects.',
     full: 'This board already has 20 people. You are seeing the copy saved on this device.',
   }[status];
   return <p className="paper status" role="status">{text}</p>;
