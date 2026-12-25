@@ -7,13 +7,13 @@ const base = process.argv[2] ?? 'http://127.0.0.1:8788';
 mkdirSync('e2e/out', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const errors = [];
-const open = async (path, options = {}) => {
+const open = async (path, options = {}, ready = '.tools') => {
   const context = await browser.newContext({ viewport: { width: 1360, height: 820 }, ...options });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|WebSocket/.test(m.text()) && errors.push(m.text()));
   await page.goto(base + path);
-  await page.waitForSelector('.tools');
+  await page.waitForSelector(ready);
   return { page, context };
 };
 const step = async (name, run) => {
@@ -44,6 +44,11 @@ const sketch = async (page, corners) => {
 const test = !base.includes('127.0.0.1') ? 'live site' : 'local';
 console.log(`Testing ${base} (${test})`);
 const a = await open('/');
+await step('the opening draws its plan by itself, and a key finishes it', async () => {
+  await until('first shape', async () => (await shapes(a.page)).length > 0);
+  await a.page.keyboard.press('Shift');
+  await until('whole plan', async () => (await shapes(a.page)).length === 12 && !(await a.page.evaluate(() => window.plumb.editor.pencil)));
+});
 await step('front page: sketch a box and it becomes a box', async () => {
   const before = (await shapes(a.page)).length;
   await sketch(a.page, [[150, 500], [330, 506], [325, 620], [146, 616], [152, 502]]);
@@ -131,6 +136,20 @@ await step('everything is still there after both leave and come back', async () 
   await c.page.waitForSelector('.history img');
   await c.page.screenshot({ path: 'e2e/out/history.png' });
   await c.context.close();
+});
+await step('the explanation page: two boards cut apart, both changed, joined again', async () => {
+  const { page, context } = await open('/how', {}, '.pair .kit');
+  await page.click('button:text("Cut the cable")');
+  await page.evaluate(() => { const [x, y] = window.plumbPair; x.drawing.change('a', { x: 40 }); y.drawing.change('a', { color: 'coral' }); });
+  assert.notEqual(...(await page.evaluate(() => window.plumbPair.map((e) => e.drawing.find('a').color))));
+  await page.click('button:text("Join them again")');
+  const both = await page.evaluate(() => window.plumbPair.map((e) => { const { x, color } = e.drawing.find('a'); return `${x} ${color}`; }));
+  assert.deepEqual(both, ['40 coral', '40 coral']);
+  await page.locator('.pad canvas').scrollIntoViewIfNeeded();
+  const box = await page.locator('.pad canvas').boundingBox();
+  await sketch(page, [[box.x + 100, box.y + 80], [box.x + 300, box.y + 84], [box.x + 296, box.y + 220], [box.x + 98, box.y + 216], [box.x + 102, box.y + 78]]);
+  assert.match(await page.innerText('.answer .outcome'), /^Box\./);
+  await context.close();
 });
 await step('phone size', async () => {
   const p = await open(path, { viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/familjen-grotesk/index.css';
 import { Board } from './board.js';
+import { How } from './how.js';
 import './style.css';
 
 export function go(path: string): void {
@@ -17,6 +18,7 @@ function App() {
     return () => removeEventListener('popstate', update);
   }, []);
   const id = /^\/b\/([a-z0-9]{12})\/?$/.exec(path)?.[1];
+  if (path === '/how') return <How />;
   return <Board key={id ?? 'home'} id={id} />;
 }
 

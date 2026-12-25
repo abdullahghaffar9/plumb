@@ -4,7 +4,9 @@ A shared drawing board that straightens your sketches. Draw a wobbly box and it 
 
 **[Open it](https://plumb.abdullahghaffar.workers.dev)**. The front page is a real board, so you can draw straight away. No account.
 
-![The front page after sketching a box](docs/front.png)
+The [explanation page](https://plumb.abdullahghaffar.workers.dev/how) runs three parts of the app live: the network judging your stroke as you draw it, two boards you can cut apart and join again, and a stress test.
+
+![The front page drawing its own example, one sketch at a time](docs/front.png)
 
 ## The shape recogniser
 

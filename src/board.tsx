@@ -8,7 +8,7 @@ import { bounds, union } from './geometry.js';
 import { go } from './main.js';
 import { TextBox } from './text-box.js';
 import { toPng } from './render.js';
-import { fillStarter } from './starter.js';
+import { fillStarter, playStarter } from './starter.js';
 import { Colors, Selection, Tools } from './tools.js';
 
 const NAMES = ['Heron', 'Otter', 'Lynx', 'Magpie', 'Badger', 'Gecko', 'Ibis', 'Marten', 'Puffin', 'Tapir', 'Wren', 'Yak'];
@@ -28,10 +28,14 @@ const newBoard = () => {
 
 /** Work done on the front page moves to the new board, so nothing drawn while trying it out is lost. */
 let carried: Uint8Array | undefined;
+/** The opening plays once per visit, not every time someone comes back to the front page. */
+let opened = false;
 
 export function Board({ id }: { id: string | undefined }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [editor, setEditor] = useState<Editor>();
+  const [connection, setConnection] = useState<Connection>();
+  const [opening, setOpening] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -39,6 +43,8 @@ export function Board({ id }: { id: string | undefined }) {
     if (carried && id) Y.applyUpdate(drawing.doc, carried);
     carried = undefined;
     let connection: Connection | undefined;
+    const skip = new AbortController();
+    let left = false;
     const e = new Editor(canvas.current!, drawing, () => connection);
     let store: IndexeddbPersistence | undefined;
     if (!id) {
@@ -46,6 +52,14 @@ export function Board({ id }: { id: string | undefined }) {
       e.tool = 'pen';
       // The headline sits beside the drawing on a wide screen and above it on a narrow one.
       e.zoomToFit(1.15, innerWidth > 960 ? { left: 480, top: 90 } : { left: 24, top: 330 });
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !opened) {
+        drawing.remove(drawing.all().map((s) => s.id));
+        const stop = () => skip.abort();
+        addEventListener('pointerdown', stop, { capture: true, signal: skip.signal });
+        addEventListener('keydown', stop, { capture: true, signal: skip.signal });
+        setOpening(true);
+        void playStarter(e, skip.signal).then(() => { if (left) return; opened = true; setOpening(false); skip.abort(); });
+      }
     } else {
       connection = new Connection(id, drawing.doc, () => e.changed());
       connection.setPresence(me);
@@ -59,8 +73,11 @@ export function Board({ id }: { id: string | undefined }) {
       }
     }
     setEditor(e);
+    setConnection(connection);
     Object.assign(window, { plumb: { editor: e, drawing } }); // For the end-to-end tests, and for curious people with the console open.
     return () => {
+      left = true;
+      skip.abort();
       e.destroy();
       connection?.close();
       void store?.destroy();
@@ -72,7 +89,7 @@ export function Board({ id }: { id: string | undefined }) {
   return (
     <main>
       <canvas ref={canvas} tabIndex={0} aria-label="Drawing board" />
-      {editor && <Panels editor={editor} id={id} />}
+      {editor && <Panels editor={editor} id={id} connection={connection} opening={opening} />}
       {error && <p className="paper notice" role="alert">{error} <button onClick={() => setError('')}>Close</button></p>}
     </main>
   );
@@ -87,10 +104,14 @@ export function useEditor(editor: Editor): void {
   );
 }
 
-function Panels({ editor, id }: { editor: Editor; id: string | undefined }) {
+const NAME: Record<string, string> = { rect: 'A box', ellipse: 'A circle', triangle: 'A triangle', diamond: 'A diamond', star: 'A star', hexagon: 'A hexagon', line: 'A line' };
+
+function Panels({ editor, id, connection, opening }: { editor: Editor; id: string | undefined; connection: Connection | undefined; opening: boolean }) {
   useEditor(editor);
   const [history, setHistory] = useState(false);
-  const connection = editor.connection();
+  const [tried, setTried] = useState(false);
+  const { justTidied } = editor;
+  if (justTidied && !opening && !tried) setTried(true);
   const editing = editor.editing && editor.drawing.find(editor.editing);
 
   const start = () => {
@@ -101,21 +122,22 @@ function Panels({ editor, id }: { editor: Editor; id: string | undefined }) {
   return (
     <>
       <header className="top">
-        <a className="brand paper" href="/" onClick={(e) => { e.preventDefault(); go('/'); }}>Plumb</a>
+        <a className="brand paper" href="/" onClick={(e) => { e.preventDefault(); go('/'); }}><Mark /> Plumb</a>
         {id && connection && <Link status={connection.status} />}
         <div className="right">
           {id && connection && <People connection={connection} />}
           {id && <SavePicture editor={editor} />}
           {id && <button className="paper" aria-expanded={history} onClick={() => setHistory(!history)}>History</button>}
+          {!id && <a className="paper link" href="/how" onClick={(e) => { e.preventDefault(); go('/how'); }}>How it works</a>}
           {id ? <Share /> : <button className="paper strong" onClick={start}>Start a shared board</button>}
         </div>
       </header>
 
       {!id && (
         <section className="intro">
-          <h1>Draw rough. Get it straight.</h1>
-          <p>Try the pen now: a wobbly box becomes a box, and a line between two shapes becomes an arrow that follows them. Then share the board and draw together.</p>
-          <a href="https://github.com/abdullahghaffar9/plumb">See the code</a>
+          <h1>Draw rough.<br />Get it straight.</h1>
+          <p>Plumb is a whiteboard that cleans up after you. A wobbly box becomes a box. A line between two shapes becomes an arrow that follows them. Share the link and draw together, no account. <a href="/how" onClick={(e) => { e.preventDefault(); go('/how'); }}>How it works</a></p>
+          <p className={`try ${opening || tried ? 'gone' : ''}`}><b>Your turn</b>Draw a box in here, as badly as you like</p>
         </section>
       )}
 
@@ -124,8 +146,11 @@ function Panels({ editor, id }: { editor: Editor; id: string | undefined }) {
       {!editing && editor.tool === 'select' && editor.selection.size > 0 && <Selection editor={editor} />}
 
       <footer className="bottom">
-        {editor.justTidied && (
-          <button className="paper put-back" onClick={() => editor.undo()}>Keep my sketch instead</button>
+        {justTidied && !opening && (
+          <div className="verdict">
+            {!id && <p className="paper">{NAME[justTidied.kind]}, {(Math.min(justTidied.sure, 0.999) * 100).toFixed(1)}% sure. A small neural network in this page decided that in {Math.max(0.1, justTidied.ms).toFixed(1)} ms.</p>}
+            <button className="paper" onClick={() => editor.undo()}>Keep my sketch instead</button>
+          </div>
         )}
         <div className="bar">
           <Tools editor={editor} />
@@ -140,6 +165,9 @@ function Panels({ editor, id }: { editor: Editor; id: string | undefined }) {
     </>
   );
 }
+
+/** A plumb bob: the weight on a string that shows builders what straight means. */
+export const Mark = () => <svg viewBox="0 0 20 32" width="15" height="24" aria-hidden="true"><path d="M10 0v13" stroke="#17312b" strokeWidth="2.400" /><path d="M3 12h14l-2.600 9L10 31l-4.400-10z" fill="#ffd23f" stroke="#17312b" strokeWidth="2" strokeLinejoin="round" /></svg>;
 
 function Link({ status }: { status: Connection['status'] }) {
   if (status === 'online') return null;

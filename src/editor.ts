@@ -1,8 +1,8 @@
 import { bounds, boxOf, contains, corners, ends, hit, isInside, middle, resize, snap, union, type Box, type Guide, type Handle, type Point } from './geometry.js';
-import type { Connection } from './connection.js';
+import type { Presence } from './connection.js';
 import type { Drawing } from './document.js';
-import { recognise } from './recognise/index.js';
-import { LINE_HEIGHT, drawGuides, drawMat, drawShape, drawShapes, strokePath, type Camera } from './render.js';
+import { recognise, type Tidy } from './recognise/index.js';
+import { LINE_HEIGHT, drawGuides, drawMat, drawPencil, drawShape, drawShapes, strokePath, type Camera } from './render.js';
 import { COLORS, holdsText, isClosed, isLine, type ColorName, type Kind, type Shape } from './shapes.js';
 
 export type Tool = 'select' | 'hand' | 'pen' | 'erase' | Exclude<Kind, 'pen'>;
@@ -17,6 +17,12 @@ type Gesture =
   | { type: 'resize'; handle: Handle; box: Box; from: Map<string, Shape> }
   | { type: 'end'; id: string; which: 'from' | 'to' }
   | { type: 'marquee'; start: Point; now: Point; keep: string[] };
+
+/** What the editor needs to show other people. A server connection has it, and so does a cable between two boards on one page. */
+export interface Peers {
+  readonly others: ReadonlyMap<number, Presence>;
+  setPresence(change: Partial<Presence>): void;
+}
 
 interface Morph { id: string; from: [number, number][]; to: [number, number][]; started: number }
 
@@ -35,7 +41,9 @@ export class Editor {
   editing: string | undefined;
   camera: Camera = { x: 0, y: 0, zoom: 1 };
   /** Set right after a sketch becomes a clean shape, so the toolbar can offer to put the sketch back. */
-  justTidied: string | undefined;
+  justTidied: { kind: Tidy['kind']; sure: number; ms: number } | undefined;
+  /** A pencil lying on the board or drawing by itself, for the opening of the front page. */
+  pencil: { at: Point; lifted: boolean } | undefined;
 
   private ctx: CanvasRenderingContext2D;
   private width = 0;
@@ -54,7 +62,7 @@ export class Editor {
   private watchers = new Set<() => void>();
   private reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
-  constructor(private readonly canvas: HTMLCanvasElement, readonly drawing: Drawing, readonly connection: () => Connection | undefined) {
+  constructor(private readonly canvas: HTMLCanvasElement, readonly drawing: Drawing, readonly connection: () => Peers | undefined, embedded = false) {
     this.ctx = canvas.getContext('2d')!;
     const on = <K extends keyof HTMLElementEventMap>(el: HTMLElement | Window, name: K, run: (e: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
       el.addEventListener(name, run as EventListener, options);
@@ -66,8 +74,9 @@ export class Editor {
     on(canvas, 'pointercancel', this.up);
     on(canvas, 'pointerleave', () => this.connection()?.setPresence({ cursor: null }));
     on(canvas, 'dblclick', this.doubleClick);
-    on(canvas, 'wheel', this.wheel, { passive: false });
-    on(window, 'keydown', this.keyDown);
+    // Inside a longer page the wheel scrolls the page, and keys belong to the board that was clicked last.
+    if (!embedded) on(canvas, 'wheel', this.wheel, { passive: false });
+    on(embedded ? canvas : window, 'keydown', this.keyDown);
     on(window, 'keyup', (e) => { if (e.code === 'Space') { this.space = false; this.cursor(); } });
     this.off.push(drawing.watch(() => {
       for (const id of this.selection) if (!drawing.find(id)) this.selection.delete(id);
@@ -168,12 +177,12 @@ export class Editor {
   }
 
   /** Shows everything on the board, inside the part of the screen the panels leave free. */
-  zoomToFit(limit = 1.4, free = { left: this.width < 640 ? 24 : 60, top: 130 }): void {
+  zoomToFit(limit = 1.4, free: { left: number; top: number; bottom?: number } = { left: this.width < 640 ? 24 : 60, top: 130 }): void {
     const box = union(this.drawing.all().map((s) => bounds(s, this.drawing.find)));
     if (!box) this.camera = { x: -this.width / 2, y: -this.height / 2, zoom: 1 };
     else {
       const w = this.width - free.left - Math.min(60, free.left);
-      const h = this.height - free.top - (this.width < 640 ? 200 : 150);
+      const h = this.height - free.top - (free.bottom ?? (this.width < 640 ? 200 : 150));
       const zoom = Math.max(0.08, Math.min(limit, w / (box.w || 1), h / (box.h || 1)));
       const c = middle(box);
       this.camera = { x: c.x - (free.left + w / 2) / zoom, y: c.y - (free.top + h / 2) / zoom, zoom };
@@ -390,7 +399,9 @@ export class Editor {
     this.drawing.add(sketch);
     if (!this.tidy) return;
 
+    const started = performance.now();
     const found = recognise(points.map(([x, y]) => ({ x, y })), this.camera.zoom);
+    const ms = performance.now() - started;
     if (!found) return;
     const clean: Shape = { ...this.make(found.kind, found), id: sketch.id, z: sketch.z };
     if (found.kind === 'line') {
@@ -403,8 +414,44 @@ export class Editor {
     this.drawing.edit(() => {
       this.drawing.change(sketch.id, { ...clean, points: undefined } as Partial<Shape>);
     });
-    this.justTidied = sketch.id;
+    this.justTidied = { kind: found.kind, sure: found.sure, ms };
     if (!this.reduced.matches) this.morph = { id: sketch.id, from: evenly(points, 72), to: tracing(clean, evenly(points, 72), this.drawing), started: performance.now() };
+  }
+
+  /** Draws a stroke by itself, as a person would, and returns what it became. */
+  async perform(points: [number, number][], ms: number, signal: AbortSignal): Promise<string | undefined> {
+    const count = Math.max(24, Math.round(ms / 8));
+    const path = evenly(points, count);
+    const drawn: [number, number][] = [path[0]!];
+    this.gesture = { type: 'draw', points: drawn };
+    await frames(ms, signal, (t) => {
+      const upTo = Math.round((t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2) * (count - 1));
+      while (drawn.length <= upTo) drawn.push(path[drawn.length]!);
+      this.pencil = { at: { x: drawn.at(-1)![0], y: drawn.at(-1)![1] }, lifted: false };
+      this.draw();
+    });
+    this.gesture = undefined;
+    if (signal.aborted) return undefined;
+    this.finishStroke(path);
+    this.changed();
+    return this.drawing.all().at(-1)?.id;
+  }
+
+  /** Changes where a shape that is still straightening will end up. */
+  settle(id: string, box: Box): void {
+    this.drawing.change(id, box);
+    const s = this.drawing.find(id);
+    if (this.morph?.id === id && s) this.morph.to = tracing(s, this.morph.from, this.drawing);
+  }
+
+  /** Moves the pencil through the air. */
+  async carry(to: Point, ms: number, signal: AbortSignal): Promise<void> {
+    const from = this.pencil?.at ?? { x: to.x + 260, y: to.y + 200 };
+    await frames(ms, signal, (t) => {
+      const e = ease(t);
+      this.pencil = { at: { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e }, lifted: t < 1 };
+      this.draw();
+    });
   }
 
   private near([x, y]: [number, number]): string | undefined {
@@ -682,6 +729,7 @@ export class Editor {
       ctx.lineWidth = 1.5;
       ctx.strokeRect(m.x, m.y, m.w, m.h);
     }
+    if (this.pencil) drawPencil(ctx, this.toScreen(this.pencil.at), this.pencil.lifted);
     if (this.paintPeople(ctx) || morphing) this.draw();
   }
 
@@ -780,6 +828,21 @@ export class Editor {
     });
     return moving;
   }
+}
+
+/** Calls `run` every frame with 0 to 1, until the time is up or someone interrupts. */
+function frames(ms: number, signal: AbortSignal, run: (t: number) => void): Promise<void> {
+  return new Promise((resolve) => {
+    const started = performance.now();
+    const step = () => {
+      if (signal.aborted) return resolve();
+      const t = Math.min(1, (performance.now() - started) / ms);
+      run(t);
+      if (t < 1) requestAnimationFrame(step);
+      else resolve();
+    };
+    step();
+  });
 }
 
 /** `count` points spread evenly along a path. */

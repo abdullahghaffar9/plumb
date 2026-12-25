@@ -42,7 +42,8 @@ function features(p: readonly Point[]): Float32Array {
   return out;
 }
 
-function forward(input: Float32Array): Float32Array {
+/** `seen` collects what every layer computed, for the page that explains it. */
+function forward(input: Float32Array, seen?: { rows: number; values: Float32Array }[]): Float32Array {
   let x = input;
   let length = POINTS;
   layers.forEach((l, n) => {
@@ -66,6 +67,7 @@ function forward(input: Float32Array): Float32Array {
       }
     x = y;
     length = outLength;
+    if (conv) seen?.push({ rows: outs, values: y });
   });
   const top = Math.max(...x);
   const e = x.map((v) => Math.exp(v - top));
@@ -78,6 +80,17 @@ export function probabilities(points: readonly Point[]): Float32Array | undefine
   return p && forward(features(p));
 }
 
+/** Everything the network does with a stroke, step by step. */
+export function inspect(points: readonly Point[]) {
+  const seen: { rows: number; values: Float32Array }[] = [];
+  const sampled = resample(points);
+  if (!sampled) return undefined;
+  const answer = forward(features(sampled), seen);
+  return { sampled, seen, answer };
+}
+export const CLASSES: readonly string[] = trained.classes;
+export const THRESHOLD: number = trained.threshold;
+
 const boxAround = (p: readonly Point[]): Box => {
   const xs = p.map((q) => q.x);
   const ys = p.map((q) => q.y);
@@ -86,7 +99,7 @@ const boxAround = (p: readonly Point[]): Box => {
   return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
 };
 
-export type Tidy = Box & { kind: Extract<Kind, 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'hexagon' | 'star' | 'line'> };
+export type Tidy = Box & { kind: Extract<Kind, 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'hexagon' | 'star' | 'line'>; sure: number };
 
 /** The clean shape a sketch was meant to be, or undefined to leave the drawing as it is. `zoom` keeps small handwriting out. */
 export function recognise(points: readonly Point[], zoom = 1): Tidy | undefined {
@@ -107,12 +120,12 @@ export function recognise(points: readonly Point[], zoom = 1): Tidy | undefined 
     // Nearly level or upright means level or upright.
     if (Math.abs(dy) < Math.abs(dx) * 0.09) dy = 0;
     if (Math.abs(dx) < Math.abs(dy) * 0.09) dx = 0;
-    return { kind, x: a.x, y: a.y, w: dx, h: dy };
+    return { kind, sure: p[best]!, x: a.x, y: a.y, w: dx, h: dy };
   }
   // Nearly equal sides means equal sides.
   if (Math.abs(box.w - box.h) < Math.max(box.w, box.h) * 0.14) {
     const side = (box.w + box.h) / 2;
-    return { kind: kind as Tidy['kind'], x: box.x + (box.w - side) / 2, y: box.y + (box.h - side) / 2, w: side, h: side };
+    return { kind: kind as Tidy['kind'], sure: p[best]!, x: box.x + (box.w - side) / 2, y: box.y + (box.h - side) / 2, w: side, h: side };
   }
-  return { kind: kind as Tidy['kind'], ...box };
+  return { kind: kind as Tidy['kind'], sure: p[best]!, ...box };
 }

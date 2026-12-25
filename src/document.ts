@@ -90,6 +90,8 @@ export class Drawing {
     });
   }
 
+  /** Nothing before this can be undone. */
+  forget(): void { this.undoer.clear(); }
   undo(): void { this.undoer.undo(); }
   redo(): void { this.undoer.redo(); }
   get canUndo(): boolean { return this.undoer.canUndo(); }

@@ -27,6 +27,40 @@ export function drawMat(ctx: CanvasRenderingContext2D, cam: Camera, w: number, h
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  // The numbers printed along the edges of a real mat, one for each heavy line.
+  ctx.fillStyle = '#8fc0b2';
+  ctx.font = `600 10px ${FONT}`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  const s = step * 5;
+  const label = (screen: number, from: number) => String(Math.round((screen / cam.zoom + from) / 120));
+  for (let x = (((-cam.x * cam.zoom) % s) + s) % s; x < w; x += s) ctx.fillText(label(x, cam.x), x + 4, 7);
+  for (let y = (((-cam.y * cam.zoom) % s) + s) % s; y < h; y += s) if (y > 16) ctx.fillText(label(y, cam.y), 4, y + 8);
+}
+
+/** A cut-paper pencil whose point is at `p`. Lifted, its shadow falls further away. */
+export function drawPencil(ctx: CanvasRenderingContext2D, p: Point, lifted: boolean): void {
+  const body = (shadow: boolean) => {
+    const part = (color: string, points: number[]) => {
+      ctx.fillStyle = shadow ? 'rgb(9 45 36 / 0.4)' : color;
+      ctx.beginPath();
+      for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i]!, points[i + 1]!);
+      ctx.fill();
+    };
+    part('#f3d9b1', [0, 0, 26, -9, 26, 9]);
+    part(COLORS.ink, [0, 0, 9, -3.2, 9, 3.2]);
+    part(COLORS.sun, [24, -9, 138, -9, 138, 9, 24, 9]);
+    if (!shadow) part('#eab61c', [24, 3, 138, 3, 138, 9, 24, 9]);
+    part('#dfe5e2', [138, -9, 152, -9, 152, 9, 138, 9]);
+    part(COLORS.pink, [152, -9, 166, -9, 170, -5, 170, 5, 166, 9, 152, 9]);
+  };
+  for (const shadow of [true, false]) {
+    ctx.save();
+    ctx.translate(p.x + (shadow ? (lifted ? 14 : 3) : 0), p.y + (shadow ? (lifted ? 18 : 4) : lifted ? -6 : 0));
+    ctx.rotate(-0.95);
+    body(shadow);
+    ctx.restore();
+  }
 }
 
 const strokes = new WeakMap<number[], { w: number; h: number; path: Path2D }>();
