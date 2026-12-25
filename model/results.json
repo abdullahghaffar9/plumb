@@ -1,0 +1,8 @@
+{
+  "threshold": 0.5,
+  "correct_when_it_snaps": 0.9843,
+  "shapes_snapped": 0.9886,
+  "doodles_left_alone": 0.9764,
+  "accuracy": 0.9786,
+  "n": 17696
+}

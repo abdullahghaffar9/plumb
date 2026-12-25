@@ -1,0 +1,98 @@
+/* The board is a cutting mat and everything on it is paper. Panels are paper too: flat, white, a hard close shadow. */
+:root {
+  --ink: #17312b;
+  --paper: #fbfaf5;
+  --mat: #1f6b5a;
+  --sun: #ffd23f;
+  --shadow: 2px 3px 0 rgb(9 45 36 / 0.42);
+  --out: cubic-bezier(0.23, 1, 0.32, 1);
+  color: var(--ink);
+  font: 550 1rem/1.4 'Familjen Grotesk Variable', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; block-size: 100%; overflow: hidden; background: var(--mat); overscroll-behavior: none; }
+h1, h2, p, ul { margin: 0; }
+main { position: fixed; inset: 0; }
+canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
+canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--sun); }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; border-radius: 3px; transition: transform 130ms var(--out), background-color 130ms ease; }
+button:active:not(:disabled) { transform: scale(0.96); }
+button:disabled { opacity: 0.35; cursor: default; }
+.paper { background: var(--paper); box-shadow: var(--shadow); border-radius: 3px; }
+
+.top { position: absolute; inset: 0.9rem 0.9rem auto; display: flex; gap: 0.6rem; align-items: flex-start; pointer-events: none; }
+.top > *, .top .right > * { pointer-events: auto; }
+.top .right { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; }
+.top button, .brand { min-block-size: 2.75rem; padding: 0 1rem; display: inline-grid; place-items: center; white-space: nowrap; }
+.brand { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; text-decoration: none; color: inherit; }
+.top .strong { background: var(--sun); }
+.status, .notice { padding: 0.65rem 1rem; max-inline-size: 26rem; }
+.notice { position: absolute; inset: 4.7rem auto auto 0.9rem; }
+.people { display: flex; align-items: center; gap: 0.3rem; padding: 0.35rem; min-block-size: 2.75rem; }
+.person { inline-size: 2.05rem; block-size: 2.05rem; border-radius: 50%; display: grid; place-items: center; font-weight: 700; }
+.people label { border-radius: 1rem; display: flex; }
+.people input { border: 0; background: none; block-size: 2.05rem; padding: 0 0.7rem; border-radius: 1rem; font-weight: 650; field-sizing: content; min-inline-size: 3rem; max-inline-size: 9rem; }
+
+.intro { position: absolute; inset: 5.6rem auto auto 1.6rem; max-inline-size: 25rem; color: var(--paper); pointer-events: none; }
+.intro h1 { font-size: clamp(2.6rem, 4.6vw, 4.4rem); font-weight: 700; line-height: 0.95; letter-spacing: -0.045em; margin-block-end: 1rem; }
+.intro p { font-size: 1.125rem; margin-block-end: 0.8rem; text-wrap: pretty; }
+.intro a { color: inherit; text-underline-offset: 0.2em; pointer-events: auto; }
+
+.bottom { position: absolute; inset: auto 0 max(0.9rem, env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 0.7rem; pointer-events: none; padding: 0 0.6rem; }
+.bottom > .put-back, .bar > * { pointer-events: auto; }
+.bar { display: grid; justify-items: center; gap: 0.5rem; max-inline-size: 100%; }
+.put-back { padding: 0.55rem 1rem; transition: opacity 180ms var(--out), transform 180ms var(--out); @starting-style { opacity: 0; transform: translateY(0.4rem); } }
+.tools { display: flex; padding: 0.3rem; gap: 0.1rem; max-inline-size: 100%; overflow-x: auto; scrollbar-width: none; }
+.tools button { position: relative; flex: none; inline-size: 2.75rem; block-size: 2.75rem; display: grid; place-items: center; }
+.tools button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
+.colors { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.8rem; }
+.colors button { inline-size: 1.7rem; block-size: 1.7rem; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(23 49 43 / 0.35); }
+.colors button[aria-pressed='true'] { box-shadow: 0 0 0 2.5px var(--paper), 0 0 0 5px var(--ink); }
+.tidy { display: flex; align-items: center; gap: 0.45rem; margin-inline-start: 0.6rem; padding-inline-start: 0.9rem; border-inline-start: 1.5px solid rgb(23 49 43 / 0.18); cursor: pointer; white-space: nowrap; min-block-size: 2rem; }
+.tidy input { inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--ink); }
+.zoom { position: absolute; inset: auto 0.9rem max(0.9rem, env(safe-area-inset-bottom)) auto; display: flex; font-variant-numeric: tabular-nums; }
+.zoom button { min-inline-size: 2.5rem; block-size: 2.5rem; }
+.zoom button:nth-child(2) { min-inline-size: 3.6rem; }
+
+.actions { position: absolute; transform: translateX(-50%); display: flex; padding: 0.25rem; }
+.actions button { padding: 0 0.7rem; block-size: 2.5rem; white-space: nowrap; }
+.text-box { position: absolute; transform-origin: 0 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; font-family: 'Familjen Grotesk Variable', system-ui, sans-serif; caret-color: currentColor; }
+
+.history { position: absolute; inset: 4.7rem 0.9rem auto auto; inline-size: min(19rem, calc(100% - 1.8rem)); max-block-size: calc(100% - 13rem); overflow: auto; padding: 1.1rem; }
+.history h2 { font-size: 1.15rem; line-height: 1.2; margin-block-end: 0.4rem; }
+.history p { font-size: 0.9375rem; }
+.history ul { list-style: none; padding: 0; margin-block-start: 0.9rem; display: grid; gap: 0.8rem; }
+.history li { position: relative; }
+.history img, .history .blank { display: block; inline-size: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--mat); border-radius: 3px; }
+.history li button { inline-size: 100%; text-align: start; padding: 0.45rem 0; }
+.history li button::after { content: ''; position: absolute; inset: 0; }
+
+@media (hover: hover) and (pointer: fine) {
+  .paper button:hover:not(:disabled, [aria-pressed='true'], .colors *), button.paper:hover:not(:disabled) { background: #e9e7dc; }
+  .top .strong:hover { background: #f5c41f !important; }
+  .history li:hover button { text-decoration: underline; background: none !important; }
+}
+/* Names under the pointer. They wait on the first one, then follow along the toolbar without delay. */
+@media (hover: hover) and (min-width: 60rem) {
+  .tools { overflow: visible; }
+  .tools button::after { content: attr(data-tip); position: absolute; inset: auto auto calc(100% + 0.8rem) 50%; translate: -50%; padding: 0.3rem 0.6rem; background: var(--ink); color: var(--paper); border-radius: 3px; white-space: nowrap; font-size: 0.875rem; opacity: 0; pointer-events: none; transition: opacity 100ms ease 0ms; }
+  .tools button:hover::after, .tools button:focus-visible::after { opacity: 1; transition-delay: 450ms; }
+}
+@media (max-width: 60rem) { .zoom { inset: auto 0.9rem 9rem auto; } }
+@media (max-width: 40rem) {
+  .top { inset: 0.6rem 0.6rem auto; }
+  .top button { padding: 0 0.75rem; }
+  .intro { inset: 4.8rem auto auto 1rem; max-inline-size: calc(100% - 2rem); }
+  .intro h1 { font-size: 2.3rem; margin-block-end: 0.5rem; }
+  .intro p { font-size: 1rem; }
+  .tools { flex-wrap: wrap; justify-content: center; }
+  .zoom { display: none; }
+  .tidy { margin-inline-start: 0.1rem; padding-inline-start: 0.6rem; font-size: 0.9375rem; }
+  .colors { gap: 0.4rem; padding-inline: 0.6rem; }
+  .actions button { padding: 0 0.5rem; font-size: 0.9375rem; }
+}
+@media (prefers-reduced-motion: reduce) { button, .put-back { transition: none; } }

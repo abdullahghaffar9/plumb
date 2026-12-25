@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "strict": true, "noUncheckedIndexedAccess": true, "noUnusedLocals": true, "noUnusedParameters": true, "noImplicitOverride": true,
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler", "verbatimModuleSyntax": true, "resolveJsonModule": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["vite/client"], "jsx": "react-jsx", "noEmit": true, "skipLibCheck": true
+  },
+  "include": ["src"]
+}
