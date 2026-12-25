@@ -2,7 +2,7 @@
 
 A shared drawing board that straightens your sketches. Draw a wobbly box and it becomes a box. Draw a line between two shapes and it becomes an arrow that follows them. Send the link and draw together.
 
-The front page is a real board, so you can draw straight away. No account.
+**[Open it](https://plumb.abdullahghaffar.workers.dev)**. The front page is a real board, so you can draw straight away. No account.
 
 ![The front page after sketching a box](docs/front.png)
 
