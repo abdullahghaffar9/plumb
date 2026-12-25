@@ -137,6 +137,17 @@ await step('everything is still there after both leave and come back', async () 
   await c.page.screenshot({ path: 'e2e/out/history.png' });
   await c.context.close();
 });
+await step('the view stays still when the first shape is drawn on a new board', async () => {
+  const { page, context } = await open('/b/' + Array.from({ length: 12 }, () => 'abcdefghjkmnpqrstuvwxyz'[Math.floor(Math.random() * 23)]).join(''));
+  await page.waitForTimeout(600);
+  await page.evaluate(() => window.plumb.editor.setTool('pen'));
+  const view = () => page.evaluate(() => JSON.stringify(window.plumb.editor.camera));
+  const before = await view();
+  await sketch(page, [[200, 200], [420, 205], [415, 330], [198, 326], [203, 197]]);
+  await page.waitForTimeout(300);
+  assert.equal(await view(), before);
+  await context.close();
+});
 await step('the explanation page: two boards cut apart, both changed, joined again', async () => {
   const { page, context } = await open('/how', {}, '.pair .kit');
   await page.click('button:text("Cut the cable")');

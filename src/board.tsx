@@ -64,8 +64,8 @@ export function Board({ id }: { id: string | undefined }) {
       connection = new Connection(id, drawing.doc, () => e.changed());
       connection.setPresence(me);
       e.zoomToFit();
-      // Fit once more when the saved drawing arrives, but not after the person has started moving around.
-      const stop = drawing.watch(() => { stop(); setTimeout(() => e.zoomToFit(), 60); });
+      // Fit once more when the saved drawing arrives, but never move the view of someone who has started drawing.
+      drawing.doc.once('update', (_update: Uint8Array, _from: unknown, _doc: unknown, change: { local: boolean }) => { if (!change.local) setTimeout(() => e.zoomToFit(), 60); });
       try {
         store = new IndexeddbPersistence(`plumb-${id}`, drawing.doc);
       } catch {
